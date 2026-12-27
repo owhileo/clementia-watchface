@@ -1,0 +1,15 @@
+__pycache__/
+out/
+# 其他视频、编译器和成品不进仓库
+*.mp4
+*.mov
+*.mkv
+*.webm
+!media/clementia.mp4
+*.face
+*.exe
+*.dll
+DeviceInfo.db
+# 自己放的文字图
+text/*
+!text/README.md
