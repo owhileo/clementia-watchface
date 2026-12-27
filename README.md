@@ -23,9 +23,9 @@
 | `--device` | 型号 | 屏幕 | 状态 |
 |---|---|---|---|
 | `band10pro`（默认） | 小米手环 10 Pro | 336×480 | 主要开发机型 |
-| `band9pro` | 小米手环 9 Pro | 336×480 | 能编译，**未在真机上验证** |
-| `watch5` | REDMI Watch 5 | 432×514 | 能编译，**未在真机上验证** |
-| `watch6` | REDMI Watch 6 | 432×514 | 能编译，**未在真机上验证** |
+| `band9pro` | 小米手环 9 Pro | 336×480 | 已在真机上测试 |
+| `watch5` | REDMI Watch 5 | 432×514 | 已在真机上测试 |
+| `watch6` | REDMI Watch 6 | 432×514 | 已在真机上测试 |
 
 手表的画面更宽，默认使用 `media/clementia_watch.mp4`。版式都在 `common.py` 的 `BAND` 和 `WATCH` 里。
 
