@@ -6,6 +6,7 @@ out/
 *.mkv
 *.webm
 !media/clementia.mp4
+!media/clementia_watch.mp4
 *.face
 *.exe
 *.dll

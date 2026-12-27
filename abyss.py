@@ -1,4 +1,4 @@
-"""「深渊圣咏」表盘生成器: 小米手环 10 Pro, 336x480。符文、数字、图标与蝠鲼徽记均由代码绘制。
+"""「深渊圣咏」表盘生成器: 小米手环 10 Pro / 9 Pro, REDMI Watch 5 / 6 (用 --device 选, 见 common.py)。符文、数字、图标与蝠鲼徽记均由代码绘制。
 
 只出预览:   python abyss.py
 编译表盘:   python abyss.py --compiler EasyFace所在目录
@@ -19,7 +19,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 import common as b
 import daynight as dn
 
-W, H, S = b.W, b.H, b.S
+W, H, S, LAY = b.W, b.H, b.S, b.LAYOUT
 # 表盘 ID: 12 位, 前 4 位固定为 9798。ID 相同的表盘会互相覆盖, 发布自己的改版前请用 --id 换一个
 NAME, TITLE, FACE_ID, VERSION = "abyssal_hymn", "Abyssal Hymn", "979816930101", (1, 0, 0)
 GOLD, ICE, IVORY, DIM = (226, 198, 142), (138, 204, 246), (244, 239, 226), (170, 166, 156)
@@ -31,13 +31,13 @@ CROP_X = 0.165  # 16:9 视频的裁切位置, 越大, 画面内容越靠左
 CORAL = (255, 128, 112)
 # (起始分数, 档位); 分段是本表盘自定的, 不是小米官方标准。0 视为无数据
 STRESS_STEPS = [(0, 0), (1, 1), (30, 2), (60, 3), (80, 4)]
-TIME_W, TIME_H, COLON_W, TIME_Y = 52, 78, 24, 41
+TIME_W, TIME_H, TIME_FONT, COLON_W, TIME_Y = LAY.time
 # 版式: 日期行与底部面板的数字高 18 px (真机约 1.4 mm), 字形略收窄
 NUM_H, NUM_CELL, NUM_LINE, NUM_WIDE = 18, (14, 28), 2.1, .88
-RULE_Y, ROW_Y = 119, 138        # 时间下方分隔线; 日期行中线
-FRAME_Y = (160, 361)            # 人物画框上下沿
-PANEL = (14, 322, 377, 445)     # 底部面板 x0, x1, y0, y1
-COLS = (104, 188, 244)          # 面板分栏线: 平时四项都居中, 睡眠 4 位、步数 5 位、心率 3 位、电量 100 也放得下
+RULE_Y, ROW_Y, FRAME_Y, PANEL = LAY.rule, LAY.row, LAY.frame, LAY.panel  # 各型号的位置见 common.py
+COLS = LAY.cols                 # 面板分栏线: 平时四项都居中, 睡眠 4 位、步数 5 位、心率 3 位、电量 100 也放得下
+TOP_X, TOP_Y = LAY.top
+BACKGROUND = f"anim_[0@{dn.STEP}]"
 SOFT = 14                       # 会动的区域 (dn.MOVE) 四边用这么多像素过渡到静态画面
 AOD_LIGHT = .62                 # 息屏图片的亮度
 # 原创符文: 6x10 网格上的折线 (p) 与圆 (c)
@@ -72,7 +72,7 @@ RUNES = [
 # 26 个原创字形依次对应 A~Z, 改这里就能换词 (字数需与位置一致)
 WORDS = {"左": "CLEMENTIA", "上左": "ABYSSAL", "上右": "HYMN", "下": "AETERRNO AMORA"}  # 空格画成菱形
 # 放入 text/<名字>.png 即可替换对应位置: (x, y, 宽, 高)
-SLOTS = {"左": (7, 170, 14, 181), "上左": (58, 10, 66, 12), "上右": (212, 10, 66, 12), "下": (98, 450, 140, 12)}
+SLOTS = {"左": (7, FRAME_Y[0] + 10, 14, 181), "上左": (58 + TOP_X, 10 + TOP_Y, 66, 12), "上右": (212 + TOP_X, 10 + TOP_Y, 66, 12), "下": (W // 2 - 70, PANEL[3] + 5, 140, 12)}
 
 
 def slot_image(name):
@@ -143,7 +143,7 @@ def ray(d, cx, cy, width, color, cut=None, bend=lambda x, y: (x, y)):
 
 
 MANTA_MS, MANTA_FRAMES = 150, 16
-MANTAS = {"top": (21, 46, GOLD), "panel": (PANEL[2] - 3, 30, ICE)}  # 中心 y, 翼展, 颜色; 水平居中
+MANTAS = {"top": (21 + TOP_Y, 46, GOLD), "panel": (PANEL[2] - 3, 30, ICE)}  # 中心 y, 翼展, 颜色; 水平居中
 
 
 def manta_frames(width, color):
@@ -190,9 +190,9 @@ def ornaments():
     # 顶部徽记与展开的细线
     for s in (1, -1):
         c = W / 2
-        line(d, [(c + s * 32, 24), (c + s * 80, 24)], soft)  # 两角留给达标进度和压力
-        diamond(d, c + s * 82, 24, 1.8, soft)
-        diamond(d, c + s * 32, 24, 2.6, g)
+        line(d, [(c + s * 32, 24 + TOP_Y), (c + s * 80, 24 + TOP_Y)], soft)  # 两角留给达标进度和压力
+        diamond(d, c + s * 82, 24 + TOP_Y, 1.8, soft)
+        diamond(d, c + s * 32, 24 + TOP_Y, 2.6, g)
     # 时间下方的刻度分隔线
     line(d, [(18, RULE_Y), (W / 2 - 10, RULE_Y)], soft)
     line(d, [(W / 2 + 10, RULE_Y), (W - 18, RULE_Y)], soft)
@@ -200,14 +200,14 @@ def ornaments():
     diamond(d, W / 2 - 9, RULE_Y, 1.8, ice)
     diamond(d, W / 2 + 9, RULE_Y, 1.8, ice)
     # 日期 | 热量 | 天气 之间的菱形
-    for x in (121, 226):
+    for x in (LAY.date[1], LAY.date[4]):
         diamond(d, x, ROW_Y, 2.4, g)
     # 左侧符文柱与右侧深度刻度
     f0, f1 = FRAME_Y
     line(d, [(24, f0 + 8), (24, f1 - 8)], soft)
     word(d, "左", 10.5, f0 + 15, 0, 20, 11, GOLD + (225,), 1.1)
-    word(d, "上左", 58.5, 12, 10, 0, 8.5, GOLD + (205,), .95)
-    word(d, "上右", 212.5, 12, 13, 0, 8.5, GOLD + (205,), .95)
+    word(d, "上左", 58.5 + TOP_X, 12 + TOP_Y, 10, 0, 8.5, GOLD + (205,), .95)
+    word(d, "上右", 212.5 + TOP_X, 12 + TOP_Y, 13, 0, 8.5, GOLD + (205,), .95)
     line(d, [(W - 14, f0 + 10), (W - 14, f0 + 190)], ICE + (120,))
     for i in range(19):
         n = 10 if i % 6 == 0 else 5
@@ -247,7 +247,7 @@ def shade(img):
 
 def grab(video, fps, start, length):
     """从视频取原始画面, 裁成表盘大小; 已是表盘比例的视频不再裁切。"""
-    vf = f"fps={fps},crop=w='min(iw,ih*{W}/{H})':h=ih:x=iw*{CROP_X}:y=0,scale={W}:{H}:flags=lanczos"
+    vf = f"fps={fps},crop=w='min(iw,ih*{W}/{H})':h=ih:x=iw*{CROP_X}-ih*{b.OX / H}:y=0,scale={W}:{H}:flags=lanczos"
     with tempfile.TemporaryDirectory() as t:
         subprocess.run([b.FF, "-v", "error", "-ss", str(start), "-t", str(length), "-i", str(video), "-an", "-vf", vf, str(Path(t) / "%03d.png")], check=True)
         return [Image.open(f).convert("RGB") for f in sorted(Path(t).glob("*.png"))][:round(length * fps)]
@@ -499,7 +499,7 @@ def second_hand(s):
 
 # 数据源 1828 为当日达标进度, 0826 为压力
 # (名称, 数据源, 分段, 图标, 图标 x, 数字 x, y, 数字对齐); 左右镜像
-BADGES = (("goal", "1828", None, goal, 17, 44, 22, 0), ("stress", "0826", STRESS_STEPS, tide, 294, 259, 22, 2),)
+BADGES = (("goal", "1828", None, goal, 17 + TOP_X, 44 + TOP_X, 22 + TOP_Y, 0), ("stress", "0826", STRESS_STEPS, tide, 294 + TOP_X, 259 + TOP_X, 22 + TOP_Y, 2),)
 # 图标动画每帧的毫秒数各不相同, 免得几个图标总在同一刻重画, 拖慢背景
 ICON_MS, ICON_FRAMES = {"calorie": 90, "heart": 100, "steps": 105, "stress": 95, "goal": 115, "weather": 120, "battery": 125, "sleep": 135}, 12
 
@@ -597,7 +597,7 @@ def badges(pr, a, moving):
 
 
 def digit(ch, color, glow=None, w=4.6):
-    im = numeral(ch, (TIME_W, TIME_H), 60, color, w)
+    im = numeral(ch, (TIME_W, TIME_H), TIME_FONT, color, w * TIME_FONT / 60)
     if not glow:
         return im
     halo = Image.new("RGBA", im.size, glow + (0,))
@@ -635,7 +635,7 @@ def week_glyph(ch, cell=(22, 28), height=17.5, w=1.9):
 def colon(color):
     im = Image.new("RGBA", (COLON_W * S, TIME_H * S), color + (0,))
     d = ImageDraw.Draw(im)
-    for y in (27, 51):
+    for y in (TIME_H / 2 - TIME_FONT / 5, TIME_H / 2 + TIME_FONT / 5):
         diamond(d, COLON_W / 2, y, 5, color + (255,))
     return im.resize((COLON_W, TIME_H), Image.LANCZOS)
 
@@ -702,15 +702,16 @@ def upper(pr, a, digits, pre, moving):
     manta(pr, "top", moving)
     clock(pr, a, digits, TIME_Y)
     data, y = [a[f"data_{i}"] for i in range(10)], ROW_Y - NUM_CELL[1] // 2
-    date(pr, a, pre, 17, y)
-    moving_icon(pr, "calorie", a["icon_calorie"], 132, ROW_Y - 12, moving)
-    pr.number("calorie", data, 157, y, "0823", 4, 1, 1)
+    x = LAY.date
+    date(pr, a, pre, x[0], y)
+    moving_icon(pr, "calorie", a["icon_calorie"], x[2], ROW_Y - 12, moving)
+    pr.number("calorie", data, x[3], y, "0823", 4, 1, 1)
     codes = sorted((c, k) for k, cs in b.CODES.items() for c in cs)
-    pr.images("weather", [(c, k, a[f"weather_{k}_{b.WEATHER[k]}"]) for c, k in codes], 239, ROW_Y - 14, "3031")
+    pr.images("weather", [(c, k, a[f"weather_{k}_{b.WEATHER[k]}"]) for c, k in codes], x[5], ROW_Y - 14, "3031")
     if moving:
-        overlay(pr, "weather", 239, ROW_Y - 14, 28)
-    pr.number("temp", data + [a["data_-"]], 267, y, "2031", 3, 2, 1)  # 右对齐, 紧跟度数符号
-    pr.image("degree", a["data_°"], 309, y)
+        overlay(pr, "weather", x[5], ROW_Y - 14, 28)
+    pr.number("temp", data + [a["data_-"]], x[6], y, "2031", 3, 2, 1)  # 右对齐, 紧跟度数符号
+    pr.image("degree", a["data_°"], x[7], y)
     badges(pr, a, moving)
 
 
@@ -728,24 +729,25 @@ def make(a, still, fr, night, folder, name, title, test=False, eyes=True):
     pr = b.Project(folder, name, title)
     for i, box in enumerate(dn.outside()):
         pr.image(f"bg{i:02d}", still.crop(box), *box[:2])
-    pr.images(f"anim_[0@{dn.STEP}]", [(i, f"{i:03d}", f) for i, f in enumerate(fr)], *dn.MOVE[:2], 0)
+    pr.images(BACKGROUND, [(i, f"{i:03d}", f) for i, f in enumerate(fr)], *dn.MOVE[:2], 0)
     pr.script(dn.script(test, eyes), night)
     pr.images("second", [(s, f"{s:02d}", second_hand(s)) for s in range(60)], W - 30, FRAME_Y[0], "1811")
     manta(pr, "panel", True)
     upper(pr, a, "time", "d", True)
     data, y = [a[f"data_{i}"] for i in range(10)], PANEL[2] + 7
-    for k, cx in (("sleep", 59.5), ("steps", 146.5), ("heart", 216.5)):
+    sleep, steps, heart, power = LAY.centers
+    for k, cx in (("sleep", sleep), ("steps", steps), ("heart", heart)):
         moving_icon(pr, k, a[f"icon_{k}"], cx - 12.5, y, True)
-    pr.images("icon_battery", [(v, f"{v:03d}", battery(v)) for v in range(101)], 271, y, "0841")
-    overlay(pr, "battery", 271, y)
+    pr.images("icon_battery", [(v, f"{v:03d}", battery(v)) for v in range(101)], power - 12.5, y, "0841")
+    overlay(pr, "battery", power - 12.5, y)
     y = PANEL[3] - 37
     # 位数 20 = 固件的小数模式, 共 12 张图: 0~9, 负号位, 小数点 (见 Mi-Create issue #9 所附样例); 只能左对齐
-    pr.number("sleep", data + [a["data_0"], a["data_."]], 33, y, "0828", 20, 0, 1)
-    pr.images("sleep_unit", [(v, "far" if v >= 10 else "near", a["unit_far" if v >= 10 else "unit_near"]) for v in range(25)], 76, y, "0828")
-    pr.number("steps", data, 111, y, "0821", 5, 1, 1)
-    pr.number("heart", data, 195, y, "0822", 3, 1, 1)
-    pr.number("battery", data, 256, y, "0841", 3, 1, 1)
-    pr.images("percent", [(v, str(len(str(v))), a[f"percent_{len(str(v))}"]) for v in range(101)], 285, y, "0841")
+    pr.number("sleep", data + [a["data_0"], a["data_."]], sleep - 26.5, y, "0828", 20, 0, 1)
+    pr.images("sleep_unit", [(v, "far" if v >= 10 else "near", a["unit_far" if v >= 10 else "unit_near"]) for v in range(25)], sleep + 16.5, y, "0828")
+    pr.number("steps", data, steps - 35.5, y, "0821", 5, 1, 1)
+    pr.number("heart", data, heart - 21.5, y, "0822", 3, 1, 1)
+    pr.number("battery", data, power - 27.5, y, "0841", 3, 1, 1)
+    pr.images("percent", [(v, str(len(str(v))), a[f"percent_{len(str(v))}"]) for v in range(101)], power + 1.5, y, "0841")
     aod = Dim(folder / "AOD", "AOD", title)
     aod.image("aod_lines", ornaments().crop((0, 0, W, FRAME_Y[0] - 4)), 0, 0)
     upper(aod, a, "aod", "ad", False)
@@ -780,7 +782,7 @@ def draw(proj, ms=0, values=SAMPLE):
         elif g("Shape") == "31":
             m = dict(re.match(r"\((\d+)\):(.*)", t).groups() for t in g("BitmapList").split("|"))
             if "anim" in g("Name"):
-                i = (dn.beat(ms) if g("Name") == f"anim_[0@{dn.STEP}]" else ms // int(re.search(r"@(\d+)", g("Name"))[1])) % len(m)
+                i = (dn.beat(ms) if g("Name") == BACKGROUND else ms // int(re.search(r"@(\d+)", g("Name"))[1])) % len(m)
             elif g("Index_Src") == "1811":
                 i = (values["1811"] + ms // 1000) % 60
             else:
@@ -820,8 +822,23 @@ def rle(src):
     return bytes(out)
 
 
+def unrle(data, at):
+    """解开 at 处一段压缩数据: 4 字节标记, 4 字节 (长度 << 4 | 单元字节数), 然后是压缩内容。"""
+    head = struct.unpack_from("<I", data, at + 4)[0]
+    size, unit, pos, out = head >> 4, head & 15, at + 8, bytearray()
+    while len(out) < size:
+        n = data[pos]
+        if n & 0x80:
+            out += data[pos + 1:pos + 1 + (n & 127) * unit]
+            pos += 1 + (n & 127) * unit
+        else:
+            out += data[pos + 1:pos + 1 + unit] * n
+            pos += 1 + unit
+    return bytes(out[:size])
+
+
 def pack_background(data, images):
-    """把背景动画换成 10 Pro 原厂表盘所用的 8 位索引色 + RLE 存法, 并修正后续偏移。"""
+    """把背景动画换成 8 位索引色 + RLE 存法, 并修正后续偏移。10 Pro 的原厂表盘、9 Pro 和 Watch 5 / 6 的一些公开表盘都用这种存法。"""
     w, h = images[0].size
     pick = images[::max(1, len(images) // 12)]
     sheet = Image.new("RGB", (w, h * len(pick)))
@@ -836,7 +853,7 @@ def pack_background(data, images):
     rows = {o + 16 * i for n, o in tables for i in range(n)}
     at = next(r for r in rows if data[r + 3] == 3 and struct.unpack_from("<HH", data, struct.unpack_from("<I", data, r + 8)[0] + 4) == (w, h))
     off, size = struct.unpack_from("<II", data, at + 8)
-    assert data[off:off + 2] == bytes((0, len(images))) and size == 12 + w * h * 4 * len(images)
+    assert data[off:off + 2] == bytes((0, len(images)))
     delta = len(block) - size
     for p in [r + 8 for r in rows] + [32, 172]:  # 所有绝对偏移
         v = struct.unpack_from("<I", data, p)[0]
@@ -898,8 +915,9 @@ def preview(proj, done):
 
 
 def options():
-    p = argparse.ArgumentParser(description="小米手环 10 Pro 表盘「深渊圣咏」生成器")
-    p.add_argument("video", type=Path, nargs="?", default=b.ROOT / "media" / "clementia.mp4", help="背景视频 (16:9 或 7:10, 至少 10 秒), 不填则用 media/clementia.mp4")
+    p = argparse.ArgumentParser(description="「深渊圣咏」表盘生成器")
+    p.add_argument("--device", choices=b.DEVICES, default=b.MODEL, help="型号, 默认 band10pro (小米手环 10 Pro)")
+    p.add_argument("video", type=Path, nargs="?", default=b.ROOT / "media" / ("clementia.mp4" if b.LAYOUT is b.BAND else "clementia_watch.mp4"), help="背景视频 (16:9 或与屏幕同比例, 至少 10 秒), 不填则用 media 里的那段")
     p.add_argument("--compiler", type=Path, help="EasyFace 所在目录, 内有 Compiler.exe 和 DeviceInfo.db; 不填则只出预览")
     p.add_argument("--id", default=FACE_ID, help="表盘 ID, 9798 开头的 12 位数字")
     p.add_argument("--no-eyes", action="store_true", help="夜里不处理眼睛; 换成别的视频时要加上")
@@ -920,6 +938,8 @@ def main():
     o = options()
     test, eyes = o.speed_test, not o.no_eyes
     name, title, fid = (NAME + "_speed_test", TITLE + " Speed Test", o.id[:-2] + "99") if test else (NAME, TITLE, o.id)
+    if b.MODEL != "band10pro":  # 10 Pro 沿用原来的名字
+        name += "_" + b.MODEL
     folder, done = b.OUT / "project" / name, b.OUT / name
     done.mkdir(parents=True, exist_ok=True)
     if folder.exists():
@@ -948,11 +968,14 @@ def save_face(data, fr, folder, path):
     """压缩背景动画后写出表盘, 并核对其余图片和脚本是否原样写入。"""
     data = pack_background(data, fr)
     path.write_bytes(data)
+    # 10 Pro 的图片原样存放; 其他型号由编译器压缩过, 解开再比
+    packed = b.MODEL != "band10pro" and {unrle(data, m.start()) for m in re.finditer(rb"\xe0\x21\xa5\x5a", data)}
     ims = [f for p in (folder, folder / "AOD") for f in sorted((p / "images").glob("*.png")) if f.stem != "preview" and not re.fullmatch(r"anim_0_\d+_\d+", f.stem)]
     hit = 0
     for f in ims:
         red, green, blue, alpha = Image.open(f).convert("RGBA").split()
-        hit += Image.merge("RGBA", (blue, green, red, alpha)).tobytes() in data
+        raw = Image.merge("RGBA", (blue, green, red, alpha)).tobytes()
+        hit += raw in (packed or data)
     lua = sorted((folder / "app" / "lua").iterdir())
     print(f"{path.name}: {len(fr)} 帧, {len(data) / 1e6:.2f} MB, 图片写入 {hit}/{len(ims)}, 脚本层写入 {sum(f.read_bytes() in data for f in lua)}/{len(lua)}")
 

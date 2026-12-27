@@ -9,7 +9,7 @@ import random
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 import common as b
 
-W, H = b.W, b.H
+W, H, K, OX = b.W, b.H, b.K, b.OX  # 以下坐标都按手环的 336x480 书写, 见 b.px、b.py、b.box
 SEA = (10, 46, 78)              # 白天文字区的底色: 海水蓝
 LIFT, BEAM, SPOT = .76, .62, .60  # 日光: 提亮的伽马值, 光束强度, 焦散光斑强度
 SUN = (40, -150)                # 光源在屏幕左上方外面
@@ -19,7 +19,8 @@ BEAMS = [(-9, 2.6, .5, 1, .4), (2, 3.4, .95, 1, 2.2), (12, 2.0, .55, 2, 4.0), (2
 RAMP, DEFAULT = 30, (6 * 60 + 30, 18 * 60 + 30)
 # 会动的只有头发、脸和花饰这一块 (左, 上, 右, 下), 其余画面不动。手环每换一帧就要重画这一块里的所有图层,
 # 所以这一块尽量小, 下面不垫底图, 夜里也只盖住边缘
-MOVE = (26, 152, 250, 362)
+MOVE = b.box((26, 152, 250, 362))
+MOVE = (MOVE[0], b.LAYOUT.move_top, *MOVE[2:])
 # 每项为 (左, 上, 右, 下) 的方框和向外过渡的距离。FOG: 白天框内是通透的人物, 向外渐渐变成水里的雾光。
 # FREE: 夜里框内完全不遮, 人物保持白天的亮度; 向外渐渐换成沉到黑的夜景
 FOG = (46, 172, 250, 348), (44, 34, 90, 30)
@@ -30,7 +31,7 @@ def column(f):
     """只随高度变化的蒙版, f(y) 取 0~1。"""
     m = Image.new("L", (1, H))
     for y in range(H):
-        m.putpixel((0, y), round(255 * min(1, max(0, f(y)))))
+        m.putpixel((0, y), round(255 * min(1, max(0, f(y / K)))))
     return m.resize((W, H))
 
 
@@ -41,7 +42,7 @@ def tint(m, color, k):
 @functools.cache
 def noise(seed, cell):
     """两倍大小、可以无缝平铺的柔和噪声。"""
-    r, nx, ny = random.Random(seed), round(W / cell), round(H / cell)
+    r, nx, ny = random.Random(seed), round(W / cell / K), round(H / cell / K)
     g = Image.new("L", (nx, ny))
     g.putdata([r.randrange(256) for _ in range(nx * ny)])
     big = Image.new("L", (nx * 3, ny * 3))
@@ -54,8 +55,9 @@ def noise(seed, cell):
 def beam(angle, half):
     m = Image.new("L", (W * 2, H * 2))
     ends = [math.radians(angle + s * half) for s in (-1, 1)]
-    ImageDraw.Draw(m).polygon([(SUN[0] * 2, SUN[1] * 2)] + [((SUN[0] + 900 * math.sin(a)) * 2, (SUN[1] + 900 * math.cos(a)) * 2) for a in ends], fill=255)
-    m = m.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(5))
+    pts = [SUN] + [(SUN[0] + 900 * math.sin(a), SUN[1] + 900 * math.cos(a)) for a in ends]
+    ImageDraw.Draw(m).polygon([(b.px(x) * 2, b.py(y) * 2) for x, y in pts], fill=255)
+    m = m.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(5 * K))
     return ImageChops.multiply(m, column(lambda y: .3 + .7 * y / 150 if y < 150 else 1 - .75 * (y - 150) / 330))
 
 
@@ -71,17 +73,22 @@ def beams(u):
 def caustic(u):
     """焦散光斑: 两层噪声相交处发亮, 时聚时散; 只落在人物一带。"""
     def drift(seed, cell, r, p):
-        return ImageChops.offset(noise(seed, cell), round(2 * r * math.cos(math.tau * u + p)), round(2 * r * math.sin(math.tau * u + p)))
+        return ImageChops.offset(noise(seed, cell), round(2 * r * K * math.cos(math.tau * u + p)), round(2 * r * K * math.sin(math.tau * u + p)))
     line = ImageChops.difference(drift(3, 46, 15, 0), drift(8, 40, 15, 2.1)).point([round(255 * max(0, 1 - v / 75) ** 1.7) for v in range(256)])
     patch = ImageChops.add(drift(21, 64, 20, 4), drift(5, 70, 20, 1), 2).point([round(255 * min(1, max(0, (v - 95) / 80))) for v in range(256)])
-    m = ImageChops.multiply(line, patch).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.1))
+    m = ImageChops.multiply(line, patch).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.1 * K))
     return ImageChops.multiply(m, column(lambda y: (y - 150) / 50 if y < 260 else (395 - y) / 40))
+
+
+def grid():
+    """每个像素的 (y, x), 换算成手环坐标。"""
+    return ((y / K, (x - OX) / K) for y in range(H) for x in range(W))
 
 
 @functools.cache
 def pillar():
     m = Image.new("L", (W, H))
-    m.putdata([round(255 * max(0, min(1, (x - 45) / 3, (82 - x) / 34, (y - 258) / 24, (384 - y) / 16))) for y in range(H) for x in range(W)])
+    m.putdata([round(255 * max(0, min(1, (x - 45) / 3, (82 - x) / 34, (y - 258) / 24, (384 - y) / 16))) for y, x in grid()])
     return m
 
 
@@ -104,8 +111,8 @@ def sunbeams(im, u):
 def hollow():
     """头发左下方那片水: 原画里发灰, 夜里会显出方框, 压暗一些。"""
     m = Image.new("L", (W, H))
-    ImageDraw.Draw(m).ellipse([-6, 282, 84, 386], fill=255)
-    return m.filter(ImageFilter.GaussianBlur(14))
+    ImageDraw.Draw(m).ellipse(b.box((-6, 282, 84, 386)), fill=255)
+    return m.filter(ImageFilter.GaussianBlur(14 * K))
 
 
 def lucid(im, u):
@@ -125,7 +132,7 @@ def smooth(x):
 def outside():
     """MOVE 以外切成的小块: 图标每动一下, 手环只需重画它所在的那一块。"""
     x0, y0, x1, y1 = MOVE
-    cols, mid = (0, 112, 224, W), (y0 + y1) // 2
+    cols, mid = (0, W // 3, W * 2 // 3, W), (y0 + y1) // 2
     rows = (0, y0 // 2), (y0 // 2, y0), (y1, (y1 + H) // 2), ((y1 + H) // 2, H)
     return [(a, t, c, u) for t, u in rows for a, c in zip(cols, cols[1:])] + [(0, y0, x0, y1), (x1, y0, W, mid), (x1, mid, W, y1)]
 
@@ -133,7 +140,7 @@ def outside():
 def rims():
     """MOVE 以内、夜里要盖住的三条边。"""
     x0, y0, x1, y1 = MOVE
-    a, t, c, u = FREE[0]
+    a, t, c, u = b.box(FREE[0])
     assert x0 < a and y0 < t and c >= x1 and u < y1
     return [(x0, y0, x1, t), (x0, t, a, u), (x0, u, x1, y1)]
 
@@ -143,7 +150,7 @@ def around(frame):
     """蒙版: 方框以内为 0, 向外渐变到 255。frame 为 FOG 或 FREE。"""
     (a, t, c, u), (left, up, right, down) = frame
     m = Image.new("L", (W, H))
-    m.putdata([round(255 * smooth(math.hypot(max(0, (a - x) / left, (x - c + 1) / right), max(0, (t - y) / up, (y - u + 1) / down)))) for y in range(H) for x in range(W)])
+    m.putdata([round(255 * smooth(math.hypot(max(0, (a - x) / left, (x - c + 1) / right), max(0, (t - y) / up, (y - u + 1) / down)))) for y, x in grid()])
     return m
 
 
@@ -152,6 +159,7 @@ def plankton():
     s, r = Image.new("RGB", (W * 4, H * 4)), random.Random(11)
     spots = [(r.uniform(x0, x1), r.uniform(y0, y1)) for n, x0, x1, y0, y1 in ((4, 14, 44, 58, 116), (4, 292, 324, 58, 116), (4, 28, 58, 170, 350), (6, 262, 300, 290, 358), (3, 60, 270, 364, 374)) for _ in range(n)]
     for x, y in spots:
+        x, y = b.px(x), b.py(y)
         q, k = r.uniform(.5, 1.25), r.uniform(.45, 1)
         ImageDraw.Draw(s).ellipse([(x - q) * 4, (y - q) * 4, (x + q) * 4, (y + q) * 4], fill=tuple(round(c * k) for c in (150, 226, 255)))
     s = s.resize((W, H), Image.LANCZOS)
@@ -163,14 +171,15 @@ def deep_sea(raw, ornaments):
     im = ImageEnhance.Color(raw).enhance(1.2)
     im = im.point([min(255, round(255 * max(0, v - 16) / 239 * k)) for k in (.84, 1.02, 1.18) for v in range(256)])
     # 文字区: 压暗并统一成蓝色, 白色裙摆不抢数字
-    text = column(lambda y: 1 - smooth((y - 140) / 46) if y < 260 else smooth((y - 340) / 34))
+    a, z = (b.LAYOUT.row + 2) / K, (b.LAYOUT.panel[2] - 37) / K  # 日期行以上、底部面板以下
+    text = column(lambda y: 1 - smooth((y - a) / 46) if y < 260 else smooth((y - z) / 34))
     blue = ImageOps.colorize(ImageOps.grayscale(im), (0, 0, 0), (74, 142, 206), mid=(8, 38, 84))
     im = Image.composite(blue.point(lambda v: v * .5), im, text)
     # 光从左上方照下来, 离人物越远越黑
     lit = Image.new("L", (W // 4, H // 4), 34)
     d = ImageDraw.Draw(lit)
-    d.ellipse([-2, 32, 67, 96], fill=255)
-    d.polygon([(2, -6), (26, -6), (62, 56), (14, 66)], fill=190)
+    d.ellipse([(b.px(x) if i % 2 == 0 else b.py(x)) / 4 for i, x in enumerate((-8, 128, 268, 384))], fill=255)
+    d.polygon([(b.px(x) / 4, b.py(y) / 4) for x, y in ((8, -24), (104, -24), (248, 224), (56, 264))], fill=190)
     im = ImageChops.multiply(im, Image.merge("RGB", [lit.filter(ImageFilter.GaussianBlur(9)).resize((W, H), Image.BICUBIC)] * 3))
     halo = im.point([max(0, v - 90) for v in range(256)] * 3).filter(ImageFilter.GaussianBlur(13))
     im = ImageChops.screen(im, ImageChops.multiply(halo, Image.new("RGB", (W, H), (70, 170, 255))))
@@ -210,7 +219,7 @@ SOURCE = (25, 1.0, 11.2)        # 借用画面的范围: 每秒帧数, 起点, �
 LIDS = (60, 7.155, .3)          # 原片里眼皮落下的一小段: 每秒帧数, 起点, 长度
 CLOSE, STEPS = 34, 14           # 进入后第几帧开始合眼, 用几帧合上: 第 2 秒起, 0.8 秒
 EVERY = 2                       # 睁着和睡着时每几帧换一张贴图, 合眼时每帧都换
-EYE_BOX = (116, 216, 180, 292)
+EYE_BOX = b.box((116, 216, 180, 292))
 EYES = [(137, 234, 13, 8, 38), (160, 266, 9, 16, -28)]  # 贴图范围: 中心, 半径, 倾角 (度)
 CORE = [(137.5, 230.5, 8.5, 4.2, 34), (160.5, 263.5, 8, 10.5, -28)]  # 其中不受头发影响的部分
 # 折线: (视频 1.4 秒之后第几个 1/25 秒, 借 SOURCE 里第几帧); 由逐帧比较贴图边缘与背景的差别得出
@@ -247,6 +256,7 @@ def eye_mask(eyes, blur):
     x0, y0, x1, y1 = EYE_BOX
     m = Image.new("L", ((x1 - x0) * 4, (y1 - y0) * 4))
     for cx, cy, rx, ry, turn in eyes:
+        cx, cy, rx, ry = b.px(cx), b.py(cy), rx * K, ry * K
         c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         pts = [(rx * math.cos(q), ry * math.sin(q)) for q in (math.tau * j / 60 for j in range(60))]
         ImageDraw.Draw(m).polygon([((cx - x0 + x * c - y * s) * 4, (cy - y0 + x * s + y * c) * 4) for x, y in pts], fill=255)

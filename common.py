@@ -1,5 +1,8 @@
 """公用的尺寸、图标和 EasyFace 工程写入。"""
+import os
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from xml.sax.saxutils import quoteattr
 import imageio_ffmpeg
 from PIL import Image, ImageDraw
@@ -7,15 +10,61 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).parent
 OUT = ROOT / "out"
 FF = imageio_ffmpeg.get_ffmpeg_exe()
-W, H, S = 336, 480, 4           # 手环 10 Pro 的画面大小; S 为超采样倍数
-DEVICE = "567"                  # EasyFace 里 Mi Band 10 Pro 的代号
+S = 4                           # 超采样倍数
+# 版式。time: 时间数字的宽、高、字高, 冒号宽, 上沿; rule: 时间下方分隔线; row: 日期行中线; frame: 人物画框上下沿;
+# panel: 底部面板 x0, x1, y0, y1; cols、centers: 面板分栏线与四项的中线; top: 顶部一条 (徽记、符文、两角) 相对手环版的位移;
+# date: 日期, 分隔菱形, 热量图标, 热量, 分隔菱形, 天气图标, 气温, 度数符号的 x; move_top: 会动的区域从哪一行开始
+BAND = SimpleNamespace(time=(52, 78, 60, 24, 41), rule=119, row=138, frame=(160, 361), panel=(14, 322, 377, 445), cols=(104, 188, 244),
+                       centers=(59.5, 146.5, 216.5, 283.5), top=(0, 0), date=(17, 121, 132, 157, 226, 239, 267, 309), move_top=152)
+WATCH = SimpleNamespace(time=(62, 92, 71, 28, 46), rule=139, row=159, frame=(182, 386), panel=(22, 410, 402, 470), cols=(135, 241, 312),
+                        centers=(79, 188.5, 277, 361), top=(48, 6), date=(30, 150, 180, 205, 291, 320, 348, 390), move_top=175)
+# 型号 -> (名称, EasyFace 代号, 宽, 高, 圆角, 缩略图大小, 版式)
+DEVICES = {
+    "band10pro": ("小米手环 10 Pro", "567", 336, 480, 48, (230, 328), BAND),
+    "band9pro": ("小米手环 9 Pro", "367", 336, 480, 48, (230, 328), BAND),
+    "watch5": ("REDMI Watch 5", "465", 432, 514, 103, (432, 514), WATCH),
+    "watch6": ("REDMI Watch 6", "565", 432, 514, 103, (432, 514), WATCH),
+}
+
+
+def chosen():
+    """命令行 --device 选的型号。各处尺寸在载入时就要用到, 所以先于其他参数读取; 经环境变量传给画预览的子进程。"""
+    for i, a in enumerate(sys.argv):
+        if a == "--device" and i + 1 < len(sys.argv):
+            os.environ["WATCHFACE_DEVICE"] = sys.argv[i + 1]
+        elif a.startswith("--device="):
+            os.environ["WATCHFACE_DEVICE"] = a.split("=", 1)[1]
+    key = os.environ.get("WATCHFACE_DEVICE", "band10pro")
+    if key not in DEVICES:
+        raise SystemExit(f"--device 只能是 {', '.join(DEVICES)}")
+    return key
+
+
+MODEL = chosen()
+MODEL_NAME, DEVICE, W, H, RADIUS, PREVIEW, LAYOUT = DEVICES[MODEL]  # PREVIEW 为表盘文件自带缩略图的大小
+# 背景里的坐标都按手环的 336x480 书写; 换成别的屏幕时等比放大 K 倍并居中, 左右多出来的部分露出更宽的画面
+K = H / 480
+OX = (W - 336 * K) / 2
 BUILD_ID = "169310065"          # 编译器只认 9 位的 ID, 编译后再换成正式的 12 位
-PREVIEW = (230, 328)            # 表盘文件自带缩略图的大小
 WEEK = "一二三四五六日"
 WEATHER = ("sunny", "partly", "cloudy", "rain", "snow", "thunder", "fog")
 # 图标序号 (见 WEATHER) -> 手环的天气代码
 CODES = {0: [0], 1: [1], 2: [2], 3: [3, 7, 8, 9, 10, 11, 12, 19, 21, 22, 23, 24, 25, 301],
          4: [6, 13, 14, 15, 16, 17, 26, 27, 28, 302], 5: [4, 5], 6: [18, 20, 29, 30, 31, 32, 35, 49, 53, 54, 55, 56, 57, 58]}
+
+
+def px(x):
+    """手环坐标 -> 本机坐标 (横向)。"""
+    return x * K + OX
+
+
+def py(y):
+    return y * K
+
+
+def box(q):
+    """手环坐标的 (左, 上, 右, 下) -> 本机像素。"""
+    return round(px(q[0])), round(py(q[1])), round(px(q[2])), round(py(q[3]))
 
 
 class Project:
@@ -94,7 +143,7 @@ def icon(kind, size, color):
 def on_device(im):
     """裁成屏幕的圆角, 放在灰底上。"""
     m = Image.new("L", (W * S, H * S))
-    ImageDraw.Draw(m).rounded_rectangle([0, 0, W * S - 1, H * S - 1], 48 * S, fill=255)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, W * S - 1, H * S - 1], RADIUS * S, fill=255)
     out = Image.new("RGB", (W + 40, H + 40), (58, 60, 64))
     out.paste(im.convert("RGB"), (20, 20), m.resize((W, H), Image.LANCZOS))
     return out
